@@ -10,6 +10,9 @@ final class IntegerSlider extends AbstractSliderButton {
     private final String label;
     private final int min, max;
     private final IntConsumer changed;
+    private Component displayLabel;
+    private int displayedNumber;
+    Component displayLabel() { return displayLabel; }
 
     IntegerSlider(int x,int y,int width,String label,int min,int max,int initial,IntConsumer changed) {
         super(x,y,width,HEIGHT,Component.literal(label),(initial-min)/(double)(max-min));
@@ -28,9 +31,13 @@ final class IntegerSlider extends AbstractSliderButton {
         updateMessage();
     }
     @Override protected void updateMessage() {
+        if (label==null) return;
         int n=number();
+        if (displayLabel!=null && displayedNumber==n) return;
+        displayedNumber=n;
         String message=min==1 && max==3 ? "Attack Spacing: "+n+(n==1 ? " Tick" : " Ticks") : label+" "+n;
         setMessage(Component.literal(message));
+        displayLabel=min==1 && max==3 ? getMessage() : Component.literal(message+"%");
     }
     private void moveTo(double x) {
         setValue(Math.clamp((x-getX()-END_MARGIN)/(getWidth()-2.0*END_MARGIN),0.0,1.0));

@@ -26,5 +26,21 @@ public class QueueCheck {
         assert !q.prepare(slots::add, () -> true);
         q.attack(); q.clear();
         assert !q.prepare(slots::add, () -> true);
+        // A cleared or transferred click must not block a later charge-gated selection.
+        q.select(5);
+        q.finishEarly(slots::add, i -> true);
+        assert q.isEmpty();
+        q.attack();
+        q.select(5);
+        var target=new InputQueue();
+        q.drain(target::select,target::attack);
+        slots.clear();
+        target.alignChargeSwap(slots::add,i -> true);
+        assert slots.equals(List.of(5));
+        assert target.prepare(slots::add,() -> true);
+        assert target.isEmpty();
+        q.select(5);
+        q.finishEarly(slots::add,i -> true);
+        assert q.isEmpty();
     }
 }

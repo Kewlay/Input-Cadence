@@ -11,17 +11,24 @@ public final class Menu implements ModMenuApi {
     @Override public ConfigScreenFactory<?> getModConfigScreenFactory() { return Options::new; }
 
     private static final class Options extends PanelScreen {
-        private record Row(Button button, String label, String value, Settings setting, int fill, boolean selected) {}
+        private record Row(Button button, Component label, int labelOffset, Component value, int valueWidth,
+                           Settings setting, int fill, boolean selected) {}
+        private record HelpLine(Component text, int y) {}
+        private final List<HelpLine> helpLines=new ArrayList<>();
+        private Settings wrappedDetail;
+        private static final Settings[] SETTINGS=Settings.values();
         private final Screen parent;
         private final List<Row> rows = new ArrayList<>();
         private final Set<String> collapsed = new HashSet<>();
-        private final ArrayDeque<int[]> history = new ArrayDeque<>();
-        private final int[] draft = Arrays.stream(Settings.values()).mapToInt(s -> s.value).toArray();
+        private final ArrayDeque<Runnable> history = new ArrayDeque<>();
+        private final int[] draft = Arrays.stream(SETTINGS).mapToInt(s -> s.value).toArray();
+        private final Component[] hexLabels=new Component[SETTINGS.length];
         private String tab = "General", query = "";
         private Settings detail = Settings.ENABLED;
         private EditBox search;
         private int split;
         private static final int OLIVE=1, DARK=0xFF191919, BORDER=0xFF444444, WHITE=0xFFF4F4F4;
+        private static final int TOGGLE_SIZE=11;
         private Settings editingColor=Settings.BACKGROUND;
         private EditBox hexField;
         private Button undo, apply;
@@ -36,7 +43,15 @@ public final class Menu implements ModMenuApi {
                            int fill, boolean selected, Runnable action) {
             String accessible = label + (value.isEmpty() ? "" : " " + value);
             Button b=addWidget(Button.builder(Component.literal(accessible), ignored -> action.run()).bounds(x,y,w,h).build());
-            rows.add(new Row(b,label,value,s,fill,selected));
+            int offset=4, valueWidth=0;
+            if (value.isEmpty()) offset=(w-font.width(label))/2;
+            else if (s!=null && s.toggle) label=font.plainSubstrByWidth(label,w-TOGGLE_SIZE-12);
+            else {
+                valueWidth=font.width(value);
+                label=font.plainSubstrByWidth(label,Math.max(1,w-valueWidth-9));
+            }
+            rows.add(new Row(b,Component.literal(label),offset,value.isEmpty() ? null : Component.literal(value),
+                    valueWidth,s,fill,selected));
             return b;
         }
         private void change(Settings s, int v) {
@@ -47,13 +62,19 @@ public final class Menu implements ModMenuApi {
         }
         private void recordValue(Settings s,int value) {
             if (draft[s.ordinal()]==value) return;
-            history.push(draft.clone());
-            draft[s.ordinal()]=value;
+            int index=s.ordinal(), previous=draft[index];
+            history.push(() -> draft[index]=previous);
+            draft[index]=value;
+            if (s.isColor()) hexLabels[index]=Component.literal(Settings.hex(value));
             if (undo!=null) undo.active=true;
             updateApplyButton();
         }
         private void updateApplyButton() {
-            if (apply!=null) apply.active=Arrays.stream(Settings.values()).anyMatch(s -> rgb(s)!=s.value);
+            if (apply==null) return;
+            for (Settings s : SETTINGS) {
+                if (rgb(s)!=s.value) { apply.active=true; return; }
+            }
+            apply.active=false;
         }
         private final List<IntegerSlider> tracks=new ArrayList<>();
         private final List<EditBox> themedFields=new ArrayList<>();
@@ -97,7 +118,7 @@ public final class Menu implements ModMenuApi {
             wheel=addWidget(new ColorWheel(6,y,size,rgb(editingColor),result -> {
                 recordValue(editingColor,result);
                 pickerUpdate=true;
-                hexField.setValue(Settings.hex(result));
+                hexField.setValue(hexLabels[editingColor.ordinal()].getString());
                 pickerUpdate=false;
                 if (shade!=null && wheel.brightness()!=shade.number())
                     shade.sync(wheel.brightness());
@@ -119,6 +140,11 @@ public final class Menu implements ModMenuApi {
         }
         @Override protected void init() {
             rows.clear();
+            wrappedDetail=null;
+            if (tab.equals("Appearance")) {
+                hexLabels[Settings.ACCENT.ordinal()]=Component.literal(Settings.hex(rgb(Settings.ACCENT)));
+                hexLabels[Settings.BACKGROUND.ordinal()]=Component.literal(Settings.hex(rgb(Settings.BACKGROUND)));
+            }
             tracks.clear(); themedFields.clear(); wheel=null; shade=null;
             split=width*2/3;
             int half=(width-12)/3;
@@ -132,7 +158,7 @@ public final class Menu implements ModMenuApi {
             int y=25;
             String group="";
             String term=query.strip().toLowerCase(Locale.ROOT);
-            for(Settings s : Settings.values()) {
+            for(Settings s : SETTINGS) {
                 if (!s.tab.equals(tab) || !(s.label+" "+s.group).toLowerCase(Locale.ROOT).contains(term)) continue;
                 if (!s.group.equals(group)) {
                     group=s.group;
@@ -148,10 +174,12 @@ public final class Menu implements ModMenuApi {
                 else if (s==Settings.OPACITY) track(5,y,split-31,s.label,0,100,rgb(s),v -> {
                     detail=s; recordValue(s,v);
                 });
-                else if (s.isColor()) row(s.label,Settings.hex(rgb(s)),s,5,y,split-31,19,OLIVE,editingColor==s,() -> {
-                    editingColor=s; detail=s; rebuildWidgets(); setFocused(hexField);
-                    hexField.setCursorPosition(0); hexField.setHighlightPos(hexField.getValue().length());
-                });
+                else if (s.isColor()) {
+                    row(s.label,hexLabels[index].getString(),s,5,y,split-31,19,OLIVE,editingColor==s,() -> {
+                        editingColor=s; detail=s; rebuildWidgets(); setFocused(hexField);
+                        hexField.setCursorPosition(0); hexField.setHighlightPos(hexField.getValue().length());
+                    });
+                }
                 else row(s.label,s.choices[draft[index]],s,5,y,split-31,19,OLIVE,false,
                         () -> change(s,(draft[index]+1)%s.choices.length));
                 row("↻","",s,split-25,y,20,19,DARK,false,() -> change(s,s.defaultValue()))
@@ -165,18 +193,18 @@ public final class Menu implements ModMenuApi {
             search.setValue(query);
             search.setResponder(v -> { query=v; rebuildWidgets(); setFocused(search); });
             row("Reset","",null,x,height-63,w/2-1,18,OLIVE,false,() -> {
-                history.push(draft.clone()); for(Settings s : Settings.values()) draft[s.ordinal()]=s.defaultValue(); rebuildWidgets();
+                int[] previous=draft.clone();
+                history.push(() -> System.arraycopy(previous,0,draft,0,draft.length));
+                for(Settings s : SETTINGS) draft[s.ordinal()]=s.defaultValue();
+                rebuildWidgets();
             });
             undo=row("Undo","",null,x+w/2+1,height-63,w-w/2-1,18,OLIVE,false,() -> {
-                System.arraycopy(history.pop(),0,draft,0,draft.length); rebuildWidgets();
+                history.pop().run(); rebuildWidgets();
             });
             undo.active=!history.isEmpty();
             apply=row("Apply","",null,x,height-43,w,18,OLIVE,false,this::applyChanges);
             updateApplyButton();
             row("Done","",null,x,height-23,w,18,OLIVE,false,this::onClose);
-        }
-        private void center(String s,int x,int y,int w,int color) {
-            ink(s,x+(w-font.width(s))/2,y,color);
         }
         @Override void paint(int mx,int my) {
             int background=rgb(Settings.BACKGROUND), accent=rgb(Settings.ACCENT);
@@ -195,8 +223,7 @@ public final class Menu implements ModMenuApi {
                 boolean hover=mx>=x && mx<x+w && my>=y && my<y+slider.getHeight();
                 box(x,y,w,slider.getHeight(),slider.isFocused() || hover ? WHITE : BORDER);
                 box(x+1,y+1,w-2,slider.getHeight()-2,DARK);
-                String label=slider.getMessage().getString();
-                ink(label+(label.startsWith("Attack Spacing:") ? "" : "%"),x+5,y+3,WHITE);
+                ink(slider.displayLabel(),x+5,y+3,WHITE);
                 int start=x+IntegerSlider.END_MARGIN, length=w-2*IntegerSlider.END_MARGIN;
                 int thumb=(int)Math.round(slider.position()*length);
                 box(start,y+17,length,7,BORDER);
@@ -217,18 +244,18 @@ public final class Menu implements ModMenuApi {
                 box(x+1,y+1,w-2,h-2,fill);
                 int foreground=contrast(fill);
                 int baseline=y+(h-8)/2;
-                if(r.value.isEmpty()) center(r.label,x,baseline,w,b.active ? foreground : 0xFF999999);
+                if(r.value==null) ink(r.label,x+r.labelOffset,baseline,b.active ? foreground : 0xFF999999);
                 else if (r.setting!=null && r.setting.toggle) {
-                    int size=11, left=x+w-size-4, top=y+(h-size)/2;
-                    ink(font.plainSubstrByWidth(r.label,w-size-12),x+4,baseline,foreground);
+                    int size=TOGGLE_SIZE, left=x+w-size-4, top=y+(h-size)/2;
+                    ink(r.label,x+4,baseline,foreground);
                     box(left,top,size,size,foreground);
                     box(left+1,top+1,size-2,size-2,fill);
                     if (draft[r.setting.ordinal()]==0) box(left+2,top+2,size-4,size-4,foreground);
                 }
                 else {
-                    int vw=font.width(r.value);
-                    ink(font.plainSubstrByWidth(r.label,Math.max(1,w-vw-9)),x+4,baseline,foreground);
-                    String shown=r.setting!=null && r.setting.isColor() ? Settings.hex(rgb(r.setting)) : r.value;
+                    int vw=r.valueWidth;
+                    ink(r.label,x+4,baseline,foreground);
+                    Component shown=r.setting!=null && r.setting.isColor() ? hexLabels[r.setting.ordinal()] : r.value;
                     if (r.setting!=null && r.setting.isColor()) {
                         box(x+w-vw-19,y+4,11,11,BORDER);
                         box(x+w-vw-18,y+5,9,9,0xFF000000|rgb(r.setting));
@@ -236,14 +263,23 @@ public final class Menu implements ModMenuApi {
                     ink(shown,x+w-vw-4,baseline,foreground);
                 }
             }
-            int x=split+7, w=width-x-6, y=30;
+            int x=split+7;
+            if (wrappedDetail!=detail) wrapHelp(width-x-6);
+            int textColor=alpha<128 ? WHITE : contrast(background);
+            for (HelpLine line : helpLines) ink(line.text,x,line.y,textColor);
+        }
+        private void wrapHelp(int w) {
+            wrappedDetail=detail;
+            helpLines.clear();
+            int y=30;
             for(String paragraph : List.of(detail.label,detail.help)) {
                 String rest=paragraph;
                 while (!rest.isEmpty() && y+9<search.getY()-3) {
                     String line=font.plainSubstrByWidth(rest,w);
                     if(line.isEmpty()) break;
                     if(line.length()<rest.length() && line.lastIndexOf(' ')>0) line=line.substring(0,line.lastIndexOf(' '));
-                    ink(line,x,y,alpha<128 ? WHITE : contrast(background)); y+=10; rest=rest.substring(line.length()).stripLeading();
+                    helpLines.add(new HelpLine(Component.literal(line),y));
+                    y+=10; rest=rest.substring(line.length()).stripLeading();
                 }
                 y+=4;
             }

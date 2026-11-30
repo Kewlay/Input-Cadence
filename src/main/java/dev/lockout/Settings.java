@@ -32,7 +32,8 @@ enum Settings {
     boolean on() { return value == 0; }
     boolean isColor() { return this == BACKGROUND || this == ACCENT; }
     int defaultValue() { return this == OPACITY ? 100 : this == ACCENT ? 0x51682F : 0; }
-    static String hex(int rgb) { return String.format(java.util.Locale.ROOT,"#%06X",rgb); }
+    private static final java.util.HexFormat HEX=java.util.HexFormat.of().withUpperCase();
+    static String hex(int rgb) { return "#"+HEX.toHexDigits(rgb,6); }
     private static final java.nio.file.Path path = FabricLoader.getInstance().getConfigDir().resolve("attack-lockout-fixer.properties");
     static {
         for (Settings s : values()) s.value=s.defaultValue();

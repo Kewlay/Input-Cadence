@@ -7,7 +7,7 @@ def menus = ['1.21.11':'17.0.1','26.1':'18.0.2','26.1.1':'18.0.2','26.1.2':'18.0
 if (!menus.containsKey(mc)) throw new GradleException("Unknown port: $mc")
 def legacy = mc == '1.21.11'
 apply plugin: legacy ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
-version = "0.5.5+mc${mc}"
+version = "0.5.6+mc${mc}"
 layout.buildDirectory = file("build/$mc")
 repositories { maven { url = 'https://maven.terraformersmc.com/releases/' } }
 dependencies {
@@ -47,6 +47,10 @@ if (legacy && providers.gradleProperty('gameCheck').isPresent()) {
         runDir = layout.buildDirectory.dir('game-check')
         mods.from(configurations.checkMods, tasks.named('remapCheckMod'))
         jvmArgs.add('-Dfabric.client.gametest')
+        if (providers.gradleProperty('perfCheck').isPresent()) {
+            jvmArgs.add('-Dcadence.perfCheck=true')
+            jvmArgs.add('-XX:CompileCommand=dontinline,dev.lockout.checks.PerfAudit::idleTick')
+        }
     }
 }
 processResources {

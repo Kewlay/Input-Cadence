@@ -58,12 +58,14 @@ public final class ClientCheck implements FabricClientGameTest {
                 if (!opacity.getMessage().getString().equals("Opacity 0") || !hex.getValue().equals("#C2C2C2"))
                     throw new AssertionError("Opacity must be independent of RGB");
                 button(menu,"Reset").onPress(null);
+                if (PerfAudit.ENABLED) PerfAudit.menu(mc,menu,"appearance");
             });
             ctx.waitTicks(2);
             ctx.takeScreenshot("lockout-appearance");
             ctx.runOnClient(mc -> button(mc.screen,"Timing").onPress(null));
             ctx.waitTicks(2);
             ctx.takeScreenshot("lockout-slider");
+            if (PerfAudit.ENABLED) ctx.runOnClient(mc -> PerfAudit.menu(mc,mc.screen,"timing"));
             ctx.runOnClient(mc -> {
                 Screen menu=mc.screen;
                 button(menu,"Improved Spear Handling Enabled").onPress(null);
@@ -91,6 +93,7 @@ public final class ClientCheck implements FabricClientGameTest {
             ctx.waitTicks(5);
             ctx.runOnClient(mc -> {
                 if (!dev.lockout.Input.active()) throw new AssertionError("Inactive gameplay input");
+                if (PerfAudit.ENABLED) PerfAudit.input();
                 if (mc.hitResult == null) throw new AssertionError("Crosshair missing");
                 mc.player.getInventory().setSelectedSlot(0);
                 press(mc.options.keyHotbarSlots[0]);
@@ -174,6 +177,28 @@ public final class ClientCheck implements FabricClientGameTest {
                 mc.setScreen(menu);
                 button(menu,"Timing").onPress(null);
                 button(menu,"Improved Spear Handling Disabled").onPress(null);
+                field(menu,"Spacing in ticks").setValue("3");
+                button(menu,"Done").onPress(null);
+                mc.setWindowActive(true);
+                mc.player.getInventory().setSelectedSlot(0);
+                var attack=mc.options.keyAttack;
+                press(attack);
+                dev.lockout.Input.prepare(0);
+                if (!attack.consumeClick()) throw new AssertionError("Missing first click");
+                dev.lockout.Input.finish();
+                dev.lockout.Input.prepare(0); // One empty tick inside the three-tick gap.
+                dev.lockout.Input.finish();
+                press(attack);
+                dev.lockout.Input.prepare(0);
+                if (attack.consumeClick()) throw new AssertionError("Gap ended too early");
+                dev.lockout.Input.finish();
+                dev.lockout.Input.prepare(0);
+                if (!attack.consumeClick()) throw new AssertionError("Idle tick failed to advance the gap");
+                dev.lockout.Input.finish();
+                menu=new Menu().getModConfigScreenFactory().create(null);
+                mc.setScreen(menu);
+                button(menu,"Timing").onPress(null);
+                field(menu,"Spacing in ticks").setValue("1");
                 button(menu,"Done").onPress(null);
             });
             System.out.println("LOCKOUT GAME CHECK PASSED");

@@ -17,7 +17,7 @@ abstract class PanelScreen extends Screen {
         if (net.minecraft.client.Minecraft.getInstance().level==null) super.renderBackground(g,x,y,delta);
     }
     void box(int x, int y, int w, int h, int color) { graphics.fill(x,y,x+w,y+h,color); }
-    void ink(String text, int x, int y, int color) { graphics.drawString(font,text,x,y,color); }
+    void ink(Component text, int x, int y, int color) { graphics.drawString(font,text.getVisualOrderText(),x,y,color); }
     @Override public void render(GuiGraphics g, int x, int y, float delta) {
         graphics=g;
         paint(x,y);

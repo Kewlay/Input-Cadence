@@ -56,3 +56,5 @@ The installable JAR is written to `build/<minecraft-version>/libs/`. To run the 
 ```
 
 On macOS or Linux, use `./gradlew` in place of `.\gradlew.bat`.
+
+For a performance comparison on 1.21.11, add `-PperfCheck --rerun` to the in-game check command. The `CADENCE-AUDIT` lines report client-thread CPU time, elapsed time, and bytes allocated per operation after warmup. Menu samples cover preparing a frame on the client thread. The queue samples exercise a two-click swap and a burst of 32 charge-gated slot presses. Use the same JDK and GUI scale for both runs.

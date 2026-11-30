@@ -20,7 +20,7 @@ public final class Input {
         if (mc == null || mc.player == null || mc.gameMode == null || mc.level == null || !Settings.ENABLED.on() ||
             !(mc.hasSingleplayerServer() ? Settings.SOLO : Settings.ONLINE).on() ||
             !Port.inGame(mc) || !mc.isWindowActive() || !mc.player.isAlive() || mc.player.isSpectator()) {
-            clear();
+            if (owner != null) clear();
             return false;
         }
         if (owner != mc.player || world != mc.level) {
@@ -76,12 +76,14 @@ public final class Input {
     }
     public static void finish() {
         vanillaPass=false;
-        if (active() && Settings.QUEUE.on() && Settings.EARLY.on()) queue.finishEarly(Input::select, Input::chargeGated);
+        if (!queue.isEmpty() && active() && Settings.QUEUE.on() && Settings.EARLY.on()) queue.finishEarly(Input::select, Input::chargeGated);
     }
     private static boolean chargeGated(int slot) {
         return owner.getInventory().getItem(slot).getOrDefault(net.minecraft.core.component.DataComponents.MINIMUM_ATTACK_CHARGE,0f)>0f;
     }
     public static void prepare(int missTime) {
+        // The tick hook still clears input on world, focus, and player changes.
+        if (remainingGap == 0 && queue.isEmpty() && fresh.isEmpty()) return;
         if (!active() || !Settings.QUEUE.on()) return;
         if (!Settings.SPEAR.on()) {
             if (vanillaPass || isSpear(owner.getInventory().getSelectedSlot())) {
