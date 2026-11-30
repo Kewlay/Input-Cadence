@@ -1,19 +1,18 @@
 # Input Cadence
 
-Input Cadence is a client-side Fabric mod for players who switch hotbar slots between attacks. Your hands can make three distinct inputs in quick succession: click with the axe, select the mace, click again. Minecraft can read all three in one client tick. That tick boundary can make the same movement feel different from one attempt to the next.
+Input Cadence is a client-side Fabric mod for Minecraft combat. When you click and switch weapons in quick succession, the result can depend on where the client is in its tick loop. The same two clicks, made just milliseconds apart, can land on opposite sides of a tick boundary on one attempt and inside the same tick on the next.
 
-Input Cadence keeps track of the clicks and slot keys you actually press and gives successive attacks their own client ticks. An axe-to-mace stun slam was the starting point, but the queue works with any hotbar slots and uses your existing keybinds. You supply every swap and every attack.
+## Why the tick boundary matters
 
-## What happens during a swap?
+A **stun slam** is a combat technique where you disable an opponent’s shield with an axe, switch to a mace, and land a smash before the opportunity passes. Once the axe has used the current tick’s attack opportunity, the mace needs a fresh tick. If both clicks land in the same tick, you can get the shield disable and lose the follow-up.
 
-Suppose you have an axe selected and **attack → press the mace hotkey → attack** all arrive together. With the default settings and both attacks eligible:
+At the normal 20 ticks per second, each tick lasts about 50 ms. Picture a **perfect one-tick stun slam**: you initiate the shield disable in the **50th millisecond of one tick** and the mace attack in the **first millisecond of the next**. The inputs are almost back-to-back, yet each attack has its own tick. Click just as quickly a little earlier in the loop and both inputs can fall before the boundary.
 
-| Client tick | What happens |
-| --- | --- |
-| First tick | Minecraft handles the first click with the axe. Once that input pass finishes, the mod selects the mace you requested. |
-| Next tick | Minecraft handles the second click with the mace, using whatever is under your crosshair at that moment. |
+With **Queue attacks** enabled and **Attack spacing** set to **1 tick**, you can press **axe attack → mace hotkey → attack** in order. If both clicks reach the same input pass, the client handles the axe click first. **Early hotbar swap** lets it select the mace you requested as that pass finishes. The queue presents your second click on the next client tick. The scheduler uses those tick boundaries directly, so you don’t have to aim for a particular millisecond. The same ordering works with other weapons and hotbar slots.
 
-The scheduling happens when the **client reads its keybinds**. The mod does not buffer outgoing packets or remember a target for later. If you move past someone before the mace click is processed, the swing can miss. If you double-click the axe before pressing the mace key, both clicks belong to the axe. Each queued click gets one chance. A click blocked by a miss cooldown, item use, or a weapon’s minimum charge expires on that tick.
+A **same-slot lockout** can also cost you the swap itself. Suppose you’re holding the axe and accidentally press its hotkey just before pressing the mace hotkey. A redundant selection can leave you on the axe until the tick ends. **Ignore slot reselect** skips that first selection, leaving the mace as the next real slot change.
+
+Each queued click gets one chance through Minecraft’s normal client input handling. The mace uses your crosshair when its attack is evaluated, so a fast-moving target can still get away. If you click twice with the axe before pressing the mace hotkey, both clicks belong to the axe. A click blocked by a miss cooldown, item use, or a weapon’s minimum charge expires on that tick.
 
 ## Timing settings
 
@@ -24,7 +23,7 @@ All four toggles below are on by default. **Attack spacing** starts at **1 tick*
 | **Queue attacks** | Processes up to one queued attack per client tick and keeps the slot changes between clicks in order. Turn it off to use Minecraft’s usual attack timing. You can still use **Ignore slot reselect** independently. |
 | **Attack spacing** | Sets the minimum gap between queued attacks to **1, 2, or 3 client ticks**. One tick gives a fast-moving target the least time to leave your crosshair. Two or three ticks give you a wider interval if you prefer a slower rhythm. Drag the slider, use its arrow keys, or type the number beside it. |
 | **Early hotbar swap** | Applies an eligible slot change at the end of the current input pass, once Minecraft has handled the attack. This is what lets you see the mace in your hand before the next click is due. Turn it off if you prefer the swap to wait for the next input pass. |
-| **Ignore slot reselect** | Skips a hotbar press for the slot already in your hand. Accidentally pressing your axe key twice therefore avoids a redundant selection just before you attack. |
+| **Ignore slot reselect** | Ignores the hotkey for the slot you already hold, so an accidental reselect cannot delay your intended swap. This also works with attack queuing turned off. |
 | **Improved Spear Handling** | With queuing enabled, a single attack click and a swap to a spear in the same input pass select the spear before Minecraft evaluates the click, even if you clicked first. This makes a lunge swap from a faster weapon more consistent. The spear still needs enough charge to attack. Turn this off to give Minecraft direct control of spear clicks and swaps. |
 
 While queuing, holding one slot key and tapping another leaves the newly tapped slot selected. Release and press the first key again to select it deliberately. This prevents a held key’s automatic repeats from pulling you back mid-combo. Opening a menu, losing window focus, dying, entering spectator mode, or changing worlds clears pending inputs so an old click cannot fire when you return.
