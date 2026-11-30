@@ -1,0 +1,55 @@
+buildscript {
+    repositories { maven { url = 'https://maven.fabricmc.net/' }; mavenCentral(); gradlePluginPortal() }
+    dependencies { classpath 'net.fabricmc:fabric-loom:1.17.+' }
+}
+def mc = providers.gradleProperty('mc').getOrElse('1.21.11')
+def menus = ['1.21.11':'17.0.1','26.1':'18.0.2','26.1.1':'18.0.2','26.1.2':'18.0.2','26.2':'20.0.3','26.3':'21.0.1']
+if (!menus.containsKey(mc)) throw new GradleException("Unknown port: $mc")
+def legacy = mc == '1.21.11'
+apply plugin: legacy ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
+version = "0.5.5+mc${mc}"
+layout.buildDirectory = file("build/$mc")
+repositories { maven { url = 'https://maven.terraformersmc.com/releases/' } }
+dependencies {
+    minecraft "com.mojang:minecraft:$mc"
+    if (legacy) mappings loom.officialMojangMappings()
+    add(legacy ? 'modImplementation' : 'implementation', 'net.fabricmc:fabric-loader:0.19.5')
+    add(legacy ? 'modCompileOnly' : 'compileOnly', "com.terraformersmc:modmenu:${menus[mc]}")
+}
+sourceSets.main.java.srcDir(mc in ['26.2','26.3'] ? 'ports/new-gui' : 'ports/old-gui')
+sourceSets.main.java.srcDir(legacy ? 'ports/render-legacy' : 'ports/render-modern')
+tasks.withType(JavaCompile).configureEach { options.release = legacy ? 21 : 25 }
+tasks.register('prodClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    mods.from(tasks.named(legacy ? 'remapJar' : 'jar'))
+}
+if (legacy && providers.gradleProperty('gameCheck').isPresent()) {
+    def api = 'net.fabricmc.fabric-api:fabric-api:0.141.6+1.21.11'
+    def gameTest = 'net.fabricmc.fabric-api:fabric-client-gametest-api-v1:4.3.5+bfe9fcf43e'
+    configurations.create('checkMods') { transitive = false }
+    dependencies {
+        modCompileOnly gameTest
+        checkMods api
+        checkMods gameTest
+        checkMods 'com.terraformersmc:modmenu:17.0.1'
+    }
+    sourceSets.test.java.srcDir('checks/game')
+    tasks.register('checkModJar', Jar) {
+        archiveClassifier = 'test-dev'
+        from sourceSets.test.output
+        from('checks/game') { include '*.json' }
+    }
+    tasks.register('remapCheckMod', net.fabricmc.loom.task.RemapJarTask) {
+        inputFile = tasks.named('checkModJar').flatMap { it.archiveFile }
+        archiveClassifier = 'test-intermediary'
+        addNestedDependencies = false
+    }
+    tasks.named('prodClient') {
+        runDir = layout.buildDirectory.dir('game-check')
+        mods.from(configurations.checkMods, tasks.named('remapCheckMod'))
+        jvmArgs.add('-Dfabric.client.gametest')
+    }
+}
+processResources {
+    inputs.property 'mc', mc
+    filesMatching('fabric.mod.json') { expand(mc:mc, version:project.version) }
+}

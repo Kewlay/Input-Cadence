@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"lockout_checks","version":"1","name":"Lockout integration checks","environment":"client","mixins":["check.mixins.json"],"entrypoints":{"fabric-client-gametest":["dev.lockout.checks.ClientCheck"]}}

@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"attack_lockout_fixer","version":"${version}","name":"Input Cadence","environment":"client","entrypoints":{"modmenu":["dev.lockout.Menu"]},"mixins":["lockout.mixins.json"],"depends":{"minecraft":"${mc}","fabricloader":">=0.19.5"},"suggests":{"modmenu":"*"}}
