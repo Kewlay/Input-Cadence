@@ -25,6 +25,13 @@ public final class InputQueue {
             else select.accept(input);
         }
     }
+    // Called on one fresh input pass. Match only [attack, hotkey].
+    public void alignSingleSwap(IntPredicate useVanillaOrder) {
+        if (pendingAttacks == 1 && inputs.size() == 2 && inputs.getFirst() == ATTACK
+                && useVanillaOrder.test(inputs.getLast())) {
+            inputs.addFirst(inputs.removeLast());
+        }
+    }
     // Vanilla resolves slot keys before the attack key in a single-click input pass.
     // Keep multi-attack combos in click order and honor a switch away from the spear.
     public void alignChargeSwap(IntConsumer select, IntPredicate chargeGated) {

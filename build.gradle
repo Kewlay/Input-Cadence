@@ -7,7 +7,7 @@ def menus = ['1.21.11':'17.0.1','26.1':'18.0.2','26.1.1':'18.0.2','26.1.2':'18.0
 if (!menus.containsKey(mc)) throw new GradleException("Unknown port: $mc")
 def legacy = mc == '1.21.11'
 apply plugin: legacy ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
-version = "0.5.6+mc${mc}"
+version = "0.5.7+mc${mc}"
 layout.buildDirectory = file("build/$mc")
 repositories { maven { url = 'https://maven.terraformersmc.com/releases/' } }
 dependencies {
@@ -55,5 +55,6 @@ if (legacy && providers.gradleProperty('gameCheck').isPresent()) {
 }
 processResources {
     inputs.property 'mc', mc
+    inputs.property 'modVersion', project.version
     filesMatching('fabric.mod.json') { expand(mc:mc, version:project.version) }
 }

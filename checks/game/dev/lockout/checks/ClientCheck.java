@@ -201,9 +201,79 @@ public final class ClientCheck implements FabricClientGameTest {
                 field(menu,"Spacing in ticks").setValue("1");
                 button(menu,"Done").onPress(null);
             });
+            checkBreachSwaps(ctx,world.getServer());
             System.out.println("LOCKOUT GAME CHECK PASSED");
         }
     }
+    private static void checkBreachSwaps(ClientGameTestContext ctx,
+            net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext server) {
+        server.runCommand("gamemode survival @a");
+        server.runOnServer(game -> {
+            var player=game.getPlayerList().getPlayers().getFirst();
+            var breach=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.MACE);
+            breach.enchant(game.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                    .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.BREACH),4);
+            player.getInventory().setItem(2,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_SWORD));
+            player.getInventory().setItem(6,breach);
+            player.inventoryMenu.broadcastChanges();
+        });
+        ctx.waitFor(mc -> mc.player.getInventory().getItem(6).is(net.minecraft.world.item.Items.MACE));
+        float[] vanillaDamage=new float[2];
+        for (boolean queued : new boolean[]{false,true}) {
+            ctx.runOnClient(mc -> {
+                var menu=new Menu().getModConfigScreenFactory().create(null);
+                mc.setScreen(menu);
+                button(menu,queued ? "Mod enabled Disabled" : "Mod enabled Enabled").onPress(null);
+                button(menu,"Done").onPress(null);
+                mc.setWindowActive(true);
+            });
+            for (boolean clickFirst : new boolean[]{false,true}) {
+                ctx.runOnClient(mc -> {
+                    mc.player.getInventory().setSelectedSlot(2);
+                    mc.player.setYRot(0);
+                    mc.player.setXRot(20);
+                });
+                ctx.waitTicks(22);
+                int targetId=server.computeOnServer(game -> {
+                    var player=game.getPlayerList().getPlayers().getFirst();
+                    var level=game.overworld();
+                    var cow=net.minecraft.world.entity.EntityType.COW.create(level,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                    cow.setNoAi(true);
+                    cow.setNoGravity(true);
+                    cow.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(20);
+                    cow.snapTo(player.getX(),player.getY(),player.getZ()+2);
+                    level.addFreshEntity(cow);
+                    return cow.getId();
+                });
+                ctx.waitFor(mc -> mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit && hit.getEntity().getId()==targetId);
+                ctx.runOnClient(mc -> {
+                    swings.clear();
+                    if (clickFirst) press(mc.options.keyAttack);
+                    press(mc.options.keyHotbarSlots[6]);
+                    if (!clickFirst) press(mc.options.keyAttack);
+                });
+                ctx.waitTick();
+                ctx.runOnClient(mc -> {
+                    if (!swings.equals(java.util.List.of(6))) throw new AssertionError(
+                            "Breach swap: queued="+queued+", clickFirst="+clickFirst+", attack slots="+swings);
+                });
+                ctx.waitTicks(3);
+                float damage=server.computeOnServer(game -> {
+                    var target=(net.minecraft.world.entity.LivingEntity)game.overworld().getEntity(targetId);
+                    float loss=target.getMaxHealth()-target.getHealth();
+                    target.discard();
+                    return loss;
+                });
+                int order=clickFirst ? 1 : 0;
+                if (!(damage>0)) throw new AssertionError("Breach swap missed test target");
+                if (!queued) vanillaDamage[order]=damage;
+                else if (Math.abs(damage-vanillaDamage[order])>0.001f)
+                    throw new AssertionError("Breach damage: expected="+vanillaDamage[order]+", actual="+damage);
+                System.out.println("Breach swap queued="+queued+" clickFirst="+clickFirst+" damage="+damage);
+            }
+        }
+    }
+
     private static void press(KeyMapping mapping) {
         InputConstants.Key key = ((KeyAccess) mapping).lockout$key();
         KeyMapping.click(key);

@@ -42,5 +42,28 @@ public class QueueCheck {
         q.select(5);
         q.finishEarly(slots::add,i -> true);
         assert q.isEmpty();
+        // A trailing hotkey changes a single click only for a matching swap.
+        q.attack(); q.select(6);
+        q.alignSingleSwap(i -> false);
+        slots.clear();
+        assert q.prepare(slots::add,() -> true);
+        assert slots.isEmpty();
+        q.finishSelections(slots::add);
+        assert slots.equals(List.of(6));
+        // Two clicks and extra slot changes must keep their original order.
+        q.attack(); q.select(6); q.attack();
+        q.alignSingleSwap(i -> true);
+        slots.clear();
+        assert q.prepare(slots::add,() -> true);
+        assert slots.isEmpty();
+        assert q.prepare(slots::add,() -> true);
+        assert slots.equals(List.of(6));
+        q.select(3); q.attack(); q.select(6);
+        q.alignSingleSwap(i -> true);
+        slots.clear();
+        assert q.prepare(slots::add,() -> true);
+        assert slots.equals(List.of(3));
+        q.finishSelections(slots::add);
+        assert slots.equals(List.of(3,6));
     }
 }

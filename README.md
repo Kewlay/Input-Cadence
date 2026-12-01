@@ -16,6 +16,8 @@ Each queued click gets one chance through Minecraft’s normal client input hand
 
 ## Timing settings
 
+For a **Breach swap**, start with a sword selected and press the Breach mace hotkey as you attack. When that single click and hotkey arrive in the same client input pass with an empty queue, Minecraft selects the mace before it evaluates the attack in either input order. Two-click combos still follow their input order, so an axe hit can disable a shield before the mace swing.
+
 All four toggles below are on by default. **Attack spacing** starts at **1 tick**.
 
 | Setting | What it changes and why |

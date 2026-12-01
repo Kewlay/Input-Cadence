@@ -6,8 +6,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
 public final class Input {
-    private static final InputQueue queue = new InputQueue();
-    private static final InputQueue fresh = new InputQueue();
+    private static InputQueue queue = new InputQueue();
+    private static InputQueue fresh = new InputQueue();
     private static boolean vanillaPass;
     private static LocalPlayer owner;
     private static Object world;
@@ -53,15 +53,14 @@ public final class Input {
                 return;
             }
         }
-        InputQueue destination=Settings.SPEAR.on() ? queue : fresh;
         for (int i = 0; i < options.keyHotbarSlots.length; i++) {
             var slot = options.keyHotbarSlots[i];
             if (!matches(slot,key)) continue;
             if (Settings.QUEUE.on()) {
-                if (slot.consumeClick() && (!slot.isDown() || heldSlots.add(key))) destination.select(i);
+                if (slot.consumeClick() && (!slot.isDown() || heldSlots.add(key))) fresh.select(i);
             } else if (Settings.SKIP.on() && owner.getInventory().getSelectedSlot() == i) slot.consumeClick();
         }
-        if (Settings.QUEUE.on() && matches(options.keyAttack, key) && options.keyAttack.consumeClick()) destination.attack();
+        if (Settings.QUEUE.on() && matches(options.keyAttack, key) && options.keyAttack.consumeClick()) fresh.attack();
     }
     private static void restore(KeyMapping key) {
         KeyAccess access=(KeyAccess)key;
@@ -73,6 +72,15 @@ public final class Input {
     private static void select(int slot) {
         var inventory = owner.getInventory();
         if (!Settings.SKIP.on() || inventory.getSelectedSlot() != slot) inventory.setSelectedSlot(slot);
+    }
+    private static boolean isSwordToBreachMace(int slot) {
+        var target = owner.getInventory().getItem(slot);
+        if (!target.is(net.minecraft.world.item.Items.MACE) ||
+                !owner.getMainHandItem().is(net.minecraft.tags.ItemTags.SWORDS)) return false;
+        for (var enchantment : target.getEnchantments().keySet()) {
+            if (enchantment.is(net.minecraft.world.item.enchantment.Enchantments.BREACH)) return true;
+        }
+        return false;
     }
     public static void finish() {
         vanillaPass=false;
@@ -93,7 +101,17 @@ public final class Input {
                 remainingGap=0;
                 return;
             }
-            fresh.drain(queue::select,queue::attack);
+        }
+        if (!fresh.isEmpty()) {
+            if (queue.isEmpty()) {
+                fresh.alignSingleSwap(Input::isSwordToBreachMace);
+                // Reuse the empty buffer rather than copying the current pass event by event.
+                InputQueue empty = queue;
+                queue = fresh;
+                fresh = empty;
+            } else {
+                fresh.drain(queue::select,queue::attack);
+            }
         }
         if (remainingGap > 0) {
             remainingGap--;
